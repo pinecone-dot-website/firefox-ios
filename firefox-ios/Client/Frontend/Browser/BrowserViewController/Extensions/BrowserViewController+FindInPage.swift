@@ -9,6 +9,9 @@ extension BrowserViewController {
         // TODO: The find interactions for iOS 16 close themselves, so once the min deployment target is iOS 16,
         // we may be able to remove the `isVisible` flag and let the system manage dismissal.
         tabManager.selectedTab?.isFindInPageMode = isVisible && isBottomSearchBar
+        #if GECKO_ENGINE
+        if tabManager.selectedTab?.engine?.updateFindInPage(isVisible: isVisible, searchText: searchText) == true { return }
+        #endif
         if #available(iOS 16, *) {
             useSystemFindInteraction(isVisible: isVisible, withSearchText: searchText)
         } else {

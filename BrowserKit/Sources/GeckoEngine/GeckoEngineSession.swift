@@ -46,6 +46,7 @@ final class GeckoEngineSession: NSObject, EngineSession {
         geckoSession.contentDelegate = self
         geckoSession.navigationDelegate = self
         geckoSession.progressDelegate = self
+        geckoSession.promptDelegate = self
         geckoSession.open()
     }
 
@@ -99,6 +100,7 @@ final class GeckoEngineSession: NSObject, EngineSession {
         geckoSession.contentDelegate = nil
         geckoSession.navigationDelegate = nil
         geckoSession.progressDelegate = nil
+        geckoSession.promptDelegate = nil
         geckoSession.close()
     }
 
@@ -200,7 +202,25 @@ extension GeckoEngineSession: ContentDelegate {
 
     func onProductUrl(session: GeckoSession) {}
 
-    func onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: ContextElement) {}
+    func onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: ContextElement) {
+        guard let menuDelegate = delegate as? EngineSessionContextMenuDelegate,
+              let contextElement = GeckoEngineSession.contextMenuElement(
+                  element, screenPoint: CGPoint(x: screenX, y: screenY)
+              )
+        else { return }
+        menuDelegate.onContextMenu(element: contextElement)
+    }
+
+    /// Nil when the press wasn't on a link or an image.
+    static func contextMenuElement(_ element: ContextElement, screenPoint: CGPoint) -> EngineContextMenuElement? {
+        let linkURL = element.linkUri.flatMap(URL.init(string:))
+        let imageURL = element.type == .image ? element.srcUri.flatMap(URL.init(string:)) : nil
+        guard linkURL != nil || imageURL != nil else { return nil }
+        let title = [element.title, element.altText, element.textContent]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+        return EngineContextMenuElement(linkURL: linkURL, imageURL: imageURL, title: title, screenPoint: screenPoint)
+    }
 
     func onCrash(session: GeckoSession) {}
 
@@ -219,4 +239,67 @@ extension GeckoEngineSession: ContentDelegate {
     }
 
     func onShowDynamicToolbar(session: GeckoSession) {}
+}
+
+extension GeckoEngineSession: PromptDelegate {
+    func onPrompt(session: GeckoSession, prompt: PromptRequest) async -> PromptResponse {
+        guard let promptDelegate = delegate as? EngineSessionPromptDelegate else { return .dismiss }
+        let response = await promptDelegate.onPrompt(GeckoEngineSession.enginePrompt(prompt))
+        return GeckoEngineSession.promptResponse(response)
+    }
+
+    func onPromptDismiss(session: GeckoSession, promptId: String) {
+        (delegate as? EngineSessionPromptDelegate)?.onPromptDismiss(id: promptId)
+    }
+
+    static func enginePrompt(_ prompt: PromptRequest) -> EnginePrompt {
+        let kind: EnginePrompt.Kind
+        switch prompt.kind {
+        case .alert: kind = .alert
+        case .button: kind = .confirm
+        case .text: kind = .textInput
+        case let .choice(multiple): kind = .choice(multiple: multiple)
+        }
+        return EnginePrompt(id: prompt.id,
+                            kind: kind,
+                            message: prompt.message,
+                            defaultText: prompt.defaultText,
+                            checkMessage: prompt.checkMessage,
+                            acceptTitle: prompt.positiveButtonTitle,
+                            declineTitle: prompt.negativeButtonTitle,
+                            choices: prompt.choices.map(GeckoEngineSession.engineChoice))
+    }
+
+    static func promptResponse(_ response: EnginePromptResponse) -> PromptResponse {
+        switch response {
+        case .dismiss: return .dismiss
+        case let .accept(text, checkValue): return .accept(text: text, checkValue: checkValue)
+        case let .decline(checkValue): return .decline(checkValue: checkValue)
+        case let .choose(ids): return .choose(ids)
+        }
+    }
+
+    static func engineChoice(_ choice: PromptChoice) -> EnginePromptChoice {
+        return EnginePromptChoice(id: choice.id,
+                                  label: choice.label,
+                                  disabled: choice.disabled,
+                                  selected: choice.selected,
+                                  isSeparator: choice.isSeparator,
+                                  items: choice.items?.map(engineChoice))
+    }
+}
+
+extension GeckoEngineSession: EngineSessionFindInPage {
+    func find(_ text: String, backwards: Bool) async -> EngineFindResult {
+        guard let result = try? await geckoSession.findInPage(text, backwards: backwards) else {
+            return .notFound
+        }
+        // Gecko highlights only once a search exists.
+        geckoSession.setFindHighlightAll(true)
+        return EngineFindResult(found: result.found, current: result.current, total: result.total)
+    }
+
+    func clearFindMatches() {
+        geckoSession.clearFindMatches()
+    }
 }

@@ -9,6 +9,8 @@ import WebEngine
 ///
 /// Gecko must already be running: the host app's `main.swift` calls `GeckoRuntime.main`.
 public final class GeckoEngine: Engine {
+    let downloadForwarder = GeckoDownloadForwarder()
+
     public init() {}
 
     public func createView() -> EngineView {

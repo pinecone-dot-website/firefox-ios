@@ -527,4 +527,215 @@ already overrides in Gecko mode, so it gets Gecko's answer. The `WebEngine` prot
 
 Both Fennecs first failed on a missing `ProxyLeakGuardAllFramesAtDocumentStart.js`, a new user script
 that webpack generates. After `npm ci && npm run build`, on the iPhone 18 Pro simulator: SampleBrowser
-on WebKit 41 s, Fennec on WebKit 94 s, Fennec in Gecko mode 100 s. Built only, not run.
+on WebKit 41 s, Fennec on WebKit 94 s, Fennec in Gecko mode 100 s. 
+After the merge into `main` (PR #3, merge commit `6dccc0aff`), SimDriver's `EngineProofTest` passed on
+the Gecko build (50 s): Wikipedia rendered with the secure shield in the address bar, which confirms
+the new `isSecure` reads Gecko's answer; the engine page showed GECKO,
+`CSS.supports("-moz-appearance", "none")` true and a `Gecko/162.0 Firefox/162.0` user agent; the
+link and Back worked. Screenshots checked, not kept.
+
+## Daily-use gaps (Eric's pick, 2026-12-03)
+
+Long-press menus, JS popups, find in page and downloads, in that order, on branch `gecko/daily-use`.
+
+### Long-press menus (2026-12-03)
+
+**Result:** long-pressing a link or an image in Fennec on Gecko opens Fennec's own long-press menu
+(the WebKit build's `createActions`): open in new tab or private tab, bookmark, download, copy,
+share, and for images Google Lens, save, copy. Proven in the simulator by SimDriver's
+`ContextMenuProofTest` on `gecko-port/proof/longpress.html`: link menu, image menu, then "Open in
+New Tab" shows the "New Tab Opened" toast and the tab count goes to 2
+(`daily-longpress-link.png`, `daily-longpress-image.png`). Not yet tried on the phone.
+
+How it works:
+- Gecko detects the long press itself: touches go through APZ, whose long-tap fires a DOM
+  `contextmenu`, and GeckoView's `ContentDelegateChild` sends `GeckoView:ContextMenu`. A
+  long-press recognizer in the UIKit widget, tried first, isn't needed and was dropped. (Rechecked
+  after the stale-XUL fix below; the first runs were on an old Gecko.)
+- Gecko patch `7999ab93d817` on `ios-gecko-engine`: the iOS `ContentDelegate` read the link under
+  `linkUri`, but the shared JS sends `uri` (Android reads `uri`), so links always arrived as nil.
+- `GeckoEngineSession` turns the event into an `EngineContextMenuElement` and hands it to an
+  optional `EngineSessionContextMenuDelegate` (new, in `WebEngine/Gecko/`). Each long press
+  used to arrive twice; the cause was in GeckoView and is fixed there (see JS popups).
+- `TabEngine` passes it to BVC, which builds the menu with `createActions` and shows it at the
+  press through `GeckoContextMenuPresenter`. UIKit only opens context menus from its own gesture,
+  so the presenter calls `UIContextMenuInteraction`'s private `_presentMenuAtLocation:` (fine for a
+  build that never ships; it falls back to the public edit menu if the selector disappears). A
+  clear 1-point preview keeps UIKit from lifting the whole page.
+
+Not done: link previews (the WebKit build clones a `WKWebView`, which would load through WebKit),
+context-menu telemetry. An image without a link gets the image menu with the image's URL as the
+link, so "Bookmark Link" and "Download Link" act on the image. "Download Link" opens Fennec's
+download sheet, but downloads go through WebKit until the downloads step.
+
+Builds: Fennec on WebKit 88 s, SampleBrowserGecko 32 s, Fennec in Gecko mode, all on the iPhone 18
+Pro simulator.
+
+### JS popups (2026-12-03)
+
+**Result:** `alert()`, `confirm()` and `prompt()` show as alerts titled with the page origin, like
+the WebKit build, and the page gets the answer. SimDriver's `DialogsProofTest` on
+`gecko-port/proof/dialogs.html`: alert shown and closed, confirm answered Cancel (page: `confirm
+returned false`), prompt showed its default "Gecko", "Eric" typed, OK (page: `prompt returned
+"Eric"`) (`daily-dialogs-confirm.png`, `daily-dialogs-prompt.png`). Not yet tried on the phone.
+
+Before: no dialog appeared, and `confirm()` crashed the app.
+
+Gecko patches on `ios-gecko-engine`:
+- `40a59cb736b6` UIKit `EventDispatcher`: a JS array holding `null` (a confirm's `btnTitle`) was
+  appended to a `CFMutableArray` as NULL, an Objective-C exception that aborts the app. Objects
+  already boxed `null` as `kCFNull`; arrays now do too.
+- `2c48a552daff` GeckoView iOS: `GeckoSession.init` registers every session handler as a listener,
+  and setting a delegate registered it again, so every content, navigation and progress event
+  reached its delegate twice (the doubled long-press menus).
+- `230292b17726` GeckoView iOS: `PromptDelegate` (new `PromptDelegate.swift`, also added to
+  GeckoTestBrowser's project). It answers `GeckoView:Prompt` for alert, button (confirm) and text
+  kinds, and passes on `GeckoView:Prompt:Dismiss`. Gecko's prompter waits for every request, so
+  without a delegate, and for kinds not handled yet (choice, auth, color, date, file), it answers
+  "dismissed" instead of leaving the page waiting.
+
+App side: `EngineSessionPromptDelegate` (new, `WebEngine/Gecko/`); `GeckoEngineSession` maps
+GeckoView's prompts to it; `TabEngine` hands them to BVC, and `GeckoPromptPresenter` shows each one
+and answers it exactly once (button, Gecko's dismiss, or the tab closing). Gecko's "Prevent this
+page from creating additional dialogs" option, offered when dialogs come within 3 s of each other,
+shows as an extra red button and does block further dialogs.
+
+Not done: dialogs from background tabs are dismissed (the WebKit build queues them); the title is
+the tab's origin, not the calling frame's. HTTP auth and date, color and file pickers use the same prompt channel
+and are dismissed for now; untested. (`<select>`: next entry.)
+
+**Found on the way: the simulator app ran a stale Gecko.** `FennecGecko/build/Fennec/.../Client.app`
+held a top-level `Frameworks/XUL` from 2026-11-06 11:37 (before the vsync patch), left by some
+earlier experiment. `@rpath` finds it before `GeckoView.framework/Frameworks/XUL`, so every
+simulator run since then used that Gecko's C++, while GeckoView's Swift was current. The phone
+builds don't have the copy, so the M4 results stand. `build.sh` now deletes it. Earlier simulator
+results that depended on Gecko C++ changes made after 2026-11-06 11:37 weren't really tested there;
+the open "simulator multi-process mode no longer loads pages" note dates from the same day and may
+be related.
+
+Builds: Fennec on WebKit 48 s, Fennec in Gecko mode, SampleBrowserGecko 13 s (after `xcodegen
+generate`, which picks up the new GeckoView file), GeckoTestBrowser 13 s. Long-press menus rerun on
+the corrected build: pass.
+
+### Dropdowns (2026-12-03)
+
+Eric moved `<select>` ahead of find in page: forms use it everywhere, and it rides on the JS-popup
+prompt channel.
+
+**Result:** tapping a `<select>` opens a sheet listing its options: optgroups as titled sections,
+a checkmark on the chosen option, disabled options greyed and untappable. A single select answers
+on the first tap; a multiple select toggles options and answers on Done or when the sheet is swiped
+away (like Safari, which applies them as you go). The page sees the new value and a `change`
+event. SimDriver's `SelectProofTest` on `gecko-port/proof/select.html`: picked Orange (page:
+`fruit=Orange`), then added Wed to the multiple select (page: `days=Mon,Wed`)
+(`daily-select-single.png`, `daily-select-multiple.png`). Dialogs and long-press menus rerun: pass.
+Not yet tried on the phone.
+
+Gecko patches on `ios-gecko-engine`:
+- `c63f69a457b2` GeckoView iOS: `PromptDelegate` carries `choice` prompts (`mode` single or
+  multiple; `choices` with ids, labels, disabled, selected, separators, and `items` for optgroups)
+  and answers with `{choices: [ids]}`.
+- `73b2fcce9aa9` `forms.css`: Android sets `pointer-events: none` on `option`/`optgroup` so a tap in a
+  listbox (`multiple` or `size` > 1) lands on the `<select>` and opens the prompt; iOS now matches.
+  Without it the tap hit an `<option>` and nothing opened. Packaged, not compiled: `mach build` (not
+  `binaries`) and `AddGecko.sh`'s `rsync -L` pick it up.
+
+App side: `EnginePrompt.Kind.choice(multiple:)`, `EnginePromptChoice` and
+`EnginePromptResponse.choose` in WebEngine; `GeckoChoicePickerViewController` (a table in a
+medium/large sheet), shown by `GeckoPromptPresenter` for choice prompts.
+
+Not done: the picker isn't anchored to the field (Gecko doesn't send its position) and doesn't
+follow `Prompt:Update` if the page changes the options while it's open. It uses system colors, not
+Fennec's theme.
+
+Builds: Fennec on WebKit 70 s, Fennec in Gecko mode, SampleBrowserGecko, GeckoTestBrowser.
+
+### Find in page (2026-12-03)
+
+**Result:** Find in Page (main menu) opens the system find bar on a Gecko tab, the same
+`UIFindInteraction` bar the WebKit build gets from `WKWebView.findInteraction`. Matches are found
+case-insensitively, all are highlighted (the current one green, the rest magenta, Gecko's colors),
+the bar shows "n of m", and Next/Previous move through them. SimDriver's `FindProofTest` on
+`gecko-port/proof/find.html` ("gecko" three times, in three cases): "1 of 3", then Next, "2 of 3"
+on the second match (`daily-find-first.png`, `daily-find-next.png`). Long-press menus, dialogs and
+dropdowns rerun: pass. Not yet tried on the phone.
+
+Gecko patches on `ios-gecko-engine`:
+- `eb1cd8a4629f` GeckoView iOS: `EventDispatcher.query` is now `@MainActor`. It was a plain `async`
+  function, so awaiting it from a non-main-actor context dispatched to Gecko from a
+  cooperative-pool thread: the first find crashed in `AutoJSAPI::Init`. (`getUserAgent()` had the
+  same latent bug; nothing called it.)
+- `4d8a9b14cc44` GeckoView iOS: `GeckoSession.findInPage`, `clearFindMatches`, `setFindHighlightAll`,
+  over the `GeckoView:FindInPage`/`ClearMatches`/`DisplayMatches` messages that `GeckoViewContent`
+  already handles, as Android's `SessionFinder` does.
+
+App side: `EngineSessionFindInPage` (new, `WebEngine/Gecko/`), implemented by
+`GeckoEngineSession`. `GeckoFindInPagePresenter` and `GeckoFindSession` (a `UIFindSession`
+subclass) in `Client/Gecko/GeckoFindInPage.swift`; the interaction sits on its own first-responder
+anchor view, since Gecko's view decides first responder for its keyboard. Upstream edit: three
+lines in `BrowserViewController+FindInPage.swift` hand Gecko tabs to `TabEngine.updateFindInPage`.
+
+Two things that looked like bugs and weren't Gecko's:
+- The count read "0" at first. The find bar calls `performSearch` on every keystroke; Gecko's match
+  counter drops the count of a search a newer one overtakes, leaving `{current: 0, total: 0}` with
+  `found: true`. Searching 200 ms after typing stops fixes it.
+- Highlight-all only works once a search exists, so it's requested after each find.
+
+Not checked: Cmd-F from a hardware keyboard didn't open the bar in the simulator test (the menu
+path did); untested whether the WebKit build behaves the same there. Find runs on iOS 16+ only; the
+iOS 15 `FindInPageBar` path still uses WebKit user scripts.
+
+Builds: Fennec on WebKit 52 s, Fennec in Gecko mode, SampleBrowserGecko, GeckoTestBrowser.
+
+### Downloads (2026-12-04)
+
+**Result:** links that download (a non-displayable type, or `<a download>`) save in Fennec on
+Gecko. Gecko's own download manager writes the file into `Documents/Downloads`, the folder Fennec's
+Downloads panel lists; Fennec shows its usual progress toast, then "✓ <file>" with a Downloads
+button. SimDriver's `DownloadsProofTest` on `gecko-port/proof/downloads.html`: a 300 KB binary
+(`download.bin`, bytes identical to the server's) and a page saved through `download="saved-page.html"`
+both show the completed toast and are listed in the panel with their sizes
+(`daily-downloads-toast.png`, `daily-downloads-panel.png`). Long-press menus, dialogs, dropdowns and
+find rerun: pass. Not yet tried on the phone.
+
+Before: every download failed silently with `NS_ERROR_FACTORY_NOT_REGISTERED`; the page just stopped
+loading.
+
+Why this way: Android's GeckoView swaps in its own external helper app service and hands responses
+to the app over JNI. On iOS, Gecko's generic service plus its download manager already save to disk,
+keep the page's cookies and session, and handle POST and `blob:` downloads, which re-downloading
+from the app wouldn't.
+
+Gecko patches on `ios-gecko-engine`:
+- `e831a2b61b90` `docshell/build/components.conf` left `nsExternalHelperAppService`'s
+  `external-helper-app-service` contract out on `uikit` as well as Android ("Android has its own"),
+  so iOS had none. `DownloadIntegration` now reads `DOWNLOADS_DIRECTORY` on iOS as on Android, and
+  `mobile/ios/app/mobile.js` sets `browser.download.useDownloadDir` (Android sets it too), so Gecko
+  never tries desktop's XUL "save as" dialog.
+- `6bfae2d369e1` UIKit `nsOSHelperAppService::GetMIMEInfoFromOS` was a stub returning nothing, which
+  `DoContent` reports as `NS_ERROR_OUT_OF_MEMORY`. It now returns an `nsMIMEInfoUIKit`, using `UTType`
+  for the type and extension (`UniformTypeIdentifiers` added to libxul's frameworks).
+- `16dd0507cd57` GeckoView iOS: new `GeckoViewDownloads.sys.mjs`, started by `GeckoViewStartup` on
+  iOS, watches the download list and sends `GeckoView:DownloadAdded`/`DownloadChanged` (progress at
+  most every 250 ms) on the runtime dispatcher, and takes `GeckoView:DownloadCancel`.
+  `GeckoRuntime.downloadDelegate` and `cancelDownload(id:)` in Swift.
+
+App side: the bridge sets `DOWNLOADS_DIRECTORY` to `Documents/Downloads` before Gecko starts.
+`EngineDownloads`/`EngineDownloadDelegate` (new, `WebEngine/Gecko/`), implemented by `GeckoEngine`.
+`GeckoDownloads` (Client/Gecko) wraps each one in an `EngineSavedDownload`, a `Download` subclass
+appended to `Download.swift` under `#if GECKO_ENGINE` (the base class's setters are `fileprivate`),
+and enqueues it in Fennec's `DownloadQueue`, so the WebKit build's toasts and Cancel apply. Downloads
+go to the window that last showed a Gecko tab (one window on a phone).
+
+Gotchas found on the way:
+- `EventDispatcher.instance.sendRequest(type, data)` takes two arguments here; the one-object form
+  is silently dropped as an invalid event name.
+- Not Gecko: SimDriver tests that end with UI still open could leave Fennec running, and the next
+  test's `app.launch()` then drove the old instance (the find test typed its URL into the previous
+  run's find bar). The proof scripts now `simctl terminate` Fennec first.
+
+Not done or not checked: cancelling (the test downloads finish too fast to cancel); the progress
+toast on a slow download; the long-press menu's "Download Link", which still goes through Fennec's
+WebKit download path; private-tab downloads are saved to the same folder as normal ones.
+
+Builds: Fennec on WebKit 52 s, Fennec in Gecko mode, SampleBrowserGecko, GeckoTestBrowser.
