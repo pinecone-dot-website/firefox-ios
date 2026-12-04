@@ -13,6 +13,7 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
     var mockThemeManager: MockThemeManager?
     var mockStore: MockStoreForMiddleware<AppState>!
     var mockThrottler: MockThrottler!
+    var mockOverlayManager: MockOverlayModeManager!
     var homepageTabStateStore: HomepageTabStateStore!
 
     override func setUp() async throws {
@@ -24,6 +25,7 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
 
     override func tearDown() async throws {
         homepageTabStateStore = nil
+        mockOverlayManager = nil
         mockThrottler = nil
         mockNotificationCenter = nil
         mockThemeManager = nil
@@ -70,7 +72,8 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
                 actionType: WallpaperMiddlewareActionType.wallpaperDidInitialize
             )
         )
-        homepageVC.newState(state: newState)
+        let lens = HomepageLens(homepageState: newState)
+        homepageVC.newState(state: lens)
         let scrollView = UIScrollView()
 
         mockStatusBarScrollDelegate.savedScrollView = nil
@@ -100,7 +103,8 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
             return
         }
 
-        homepageVC.newState(state: newState)
+        let lens = HomepageLens(homepageState: newState)
+        homepageVC.newState(state: lens)
         homepageVC.scrollToTop()
 
         XCTAssertEqual(collectionView.contentOffset, CGPoint(x: 0, y: -collectionView.adjustedContentInset.top))
@@ -155,7 +159,27 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
                 $0 is ToolbarModernAction
             }) as? ToolbarModernAction
         )
-        XCTAssertEqual(actionCalled.description, ToolbarModernAction.cancelEditOnHomepage.description)
+        XCTAssertEqual(actionCalled.description, ToolbarModernAction.cancelEdit(url: nil).description)
+    }
+
+    func test_dismissKeyboard_whenInOverlayMode_cancelsEditing() {
+        let homepageVC = createSubject()
+        mockOverlayManager.stubbedInOverlayMode = true
+
+        homepageVC.dismissKeyboard()
+
+        XCTAssertEqual(mockOverlayManager.cancelEditingCallCount, 1)
+    }
+
+    func test_dismissKeyboard_whenNotInOverlayMode_doesNothing() {
+        let homepageVC = createSubject()
+        mockOverlayManager.stubbedInOverlayMode = false
+        mockStore.dispatchedModernActions.removeAll()
+
+        homepageVC.dismissKeyboard()
+
+        XCTAssertEqual(mockOverlayManager.cancelEditingCallCount, 0)
+        XCTAssertTrue(mockStore.dispatchedModernActions.isEmpty)
     }
 
     func test_traitCollectionDidChange_triggersHomepageAction() throws {
@@ -207,7 +231,8 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
                 actionType: HomepageActionType.viewDidLayoutSubviews
             )
         )
-        subject.newState(state: newState)
+        let lens = HomepageLens(homepageState: newState)
+        subject.newState(state: lens)
 
         subject.viewDidLayoutSubviews()
         let actionCalled = try XCTUnwrap(
@@ -239,7 +264,8 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
         // Need to call loadViewIfNeeded to load the view, newState to populate the datasource, and layoutIfNeeded to
         // reload the collectionView so that it's content is visible
         subject.loadViewIfNeeded()
-        subject.newState(state: populatedState)
+        let lens = HomepageLens(homepageState: populatedState)
+        subject.newState(state: lens)
         subject.view.layoutIfNeeded()
 
         subject.viewDidAppear(false)
@@ -263,7 +289,8 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
         // Need to call loadViewIfNeeded to load the view, newState to populate the datasource, and layoutIfNeeded to
         // reload the collectionView so that it's content is visible
         subject.loadViewIfNeeded()
-        subject.newState(state: populatedState)
+        let lens = HomepageLens(homepageState: populatedState)
+        subject.newState(state: lens)
         subject.view.layoutIfNeeded()
 
         subject.scrollViewDidEndDecelerating(UIScrollView())
@@ -294,10 +321,11 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
         // Need to call loadViewIfNeeded to load the view, newState to populate the datasource, and layoutIfNeeded to
         // reload the collectionView so that it's content is visible
         subject.loadViewIfNeeded()
-        subject.newState(state: newState)
+        let lens = HomepageLens(homepageState: newState)
+        subject.newState(state: lens)
         subject.view.layoutIfNeeded()
 
-        subject.newState(state: newState)
+        subject.newState(state: lens)
 
         XCTAssertTrue(newState.telemetryState.shouldTriggerImpression)
         XCTAssertTrue(mockThrottler.didCallThrottle)
@@ -327,7 +355,8 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
             return
         }
 
-        subject.newState(state: newState)
+        let lens = HomepageLens(homepageState: newState)
+        subject.newState(state: lens)
 
         XCTAssertEqual(collectionView.contentOffset, CGPoint(x: 0, y: -collectionView.adjustedContentInset.top))
     }
@@ -538,7 +567,8 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
             )
         )
 
-        subject.newState(state: stateWithWallpaperHeight)
+        let lens = HomepageLens(homepageState: stateWithWallpaperHeight)
+        subject.newState(state: lens)
 
         let wallpaperView = try XCTUnwrap(
             subject.view.subviews.first(where: { $0 is WallpaperBackgroundView }) as? WallpaperBackgroundView
@@ -555,7 +585,8 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
         let populatedState = await getPopulatedCollectionViewState(from: HomepageState(windowUUID: .XCTestDefaultUUID))
         subject.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         subject.loadViewIfNeeded()
-        subject.newState(state: populatedState)
+        let lens = HomepageLens(homepageState: populatedState)
+        subject.newState(state: lens)
         subject.view.layoutIfNeeded()
 
         let collectionView = try getCollectionView(from: subject)
@@ -597,7 +628,8 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
             )
         )
         subject.loadViewIfNeeded()
-        subject.newState(state: state)
+        let lens = HomepageLens(homepageState: state)
+        subject.newState(state: lens)
 
         let collectionView = try XCTUnwrap(
             subject.view.subviews.first(where: { $0 is UICollectionView }) as? UICollectionView
@@ -616,8 +648,9 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
     ) -> HomepageViewController {
         let notificationCenter = MockNotificationCenter()
         let themeManager = MockThemeManager()
-        let mockOverlayManager = MockOverlayModeManager()
+        let overlayManager = MockOverlayModeManager()
         let throttler = MockThrottler()
+        mockOverlayManager = overlayManager
         mockNotificationCenter = notificationCenter
         mockThemeManager = themeManager
         mockThrottler = throttler
@@ -626,7 +659,7 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
             themeManager: themeManager,
             tabManager: tabManager,
             homepageTabStateStore: homepageTabStateStore,
-            overlayManager: mockOverlayManager,
+            overlayManager: overlayManager,
             statusBarScrollDelegate: statusBarScrollDelegate,
             toastContainer: UIView(),
             notificationCenter: notificationCenter,
@@ -658,6 +691,20 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
         }))
     }
 
+    @available(iOS 16.0, *)
+    private func emptySpaceContextMenuConfiguration(isCustomWallpapersEnabled: Bool) throws -> UIContextMenuConfiguration? {
+        let featureFlags = MockNimbusFeatureFlags()
+        if isCustomWallpapersEnabled {
+            featureFlags.enabledFlags = [.customWallpapers]
+        }
+        DependencyHelperMock().bootstrapDependencies(injectedFeatureFlagProvider: featureFlags)
+
+        let sut = createSubject()
+        sut.loadViewIfNeeded()
+        let collectionView = try getCollectionView(from: sut)
+        return sut.collectionView(collectionView, contextMenuConfigurationForItemsAt: [], point: .zero)
+    }
+
     private func getPopulatedCollectionViewState(from currentState: HomepageState) async -> HomepageState {
         let merinoManager = MockMerinoManager()
         let merinoStories = await merinoManager.getMerinoItems(source: .homepage)
@@ -671,6 +718,21 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
         )
     }
 
+    // MARK: - Empty space context menu
+    @available(iOS 16.0, *)
+    func test_contextMenuForEmptySpace_withCustomWallpapersEnabled_returnsMenu() throws {
+        let configuration = try emptySpaceContextMenuConfiguration(isCustomWallpapersEnabled: true)
+
+        XCTAssertNotNil(configuration)
+    }
+
+    @available(iOS 16.0, *)
+    func test_contextMenuForEmptySpace_withCustomWallpapersDisabled_returnsNil() throws {
+        let configuration = try emptySpaceContextMenuConfiguration(isCustomWallpapersEnabled: false)
+
+        XCTAssertNil(configuration)
+    }
+
     // MARK: - Embedded address bar
     func test_viewDidLoad_withFlagEnabledAndTopPosition_addsEmbeddedAddressBar() {
         let embeddedAddressBar = loadEmbeddedAddressBar(isFlagEnabled: true, position: .top)
@@ -678,16 +740,16 @@ final class HomepageViewControllerTests: XCTestCase, StoreTestUtility {
         XCTAssertNotNil(embeddedAddressBar)
     }
 
-    func test_viewDidLoad_withFlagEnabledAndBottomPosition_doesNotAddEmbeddedAddressBar() {
+    func test_viewDidLoad_withFlagEnabled_embeddedAddressBarStartsHidden() {
         let embeddedAddressBar = loadEmbeddedAddressBar(isFlagEnabled: true, position: .bottom)
 
-        XCTAssertNil(embeddedAddressBar)
+        XCTAssertEqual(embeddedAddressBar?.isHidden, true)
     }
 
-    func test_viewDidLoad_withFlagDisabledAndTopPosition_doesNotAddEmbeddedAddressBar() {
+    func test_viewDidLoad_withFlagDisabled_embeddedAddressBarStartsHidden() {
         let embeddedAddressBar = loadEmbeddedAddressBar(isFlagEnabled: false, position: .top)
 
-        XCTAssertNil(embeddedAddressBar)
+        XCTAssertEqual(embeddedAddressBar?.isHidden, true)
     }
 
     private func loadEmbeddedAddressBar(isFlagEnabled: Bool, position: SearchBarPosition) -> UIView? {

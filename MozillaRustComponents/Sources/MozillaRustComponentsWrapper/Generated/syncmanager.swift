@@ -1006,6 +1006,9 @@ public struct SyncResult: Equatable, Hashable {
      * update the local state (ie, to ensure that their Sync UI correctly
      * reflects what engines are enabled and disabled), because these could
      * change after every sync.
+     * Always `None` when using `EngineChoicesModel::Device`, device's engine
+     * choices are local without remote updates. `None` means "no change", not
+     * "nothing declined".
      */
     public var declined: [String]?
     /**
@@ -1040,6 +1043,9 @@ public struct SyncResult: Equatable, Hashable {
          * update the local state (ie, to ensure that their Sync UI correctly
          * reflects what engines are enabled and disabled), because these could
          * change after every sync.
+         * Always `None` when using `EngineChoicesModel::Device`, device's engine
+         * choices are local without remote updates. `None` means "no change", not
+         * "nothing declined".
          */declined: [String]?, 
         /**
          * Earliest time that the next sync should happen at
@@ -1203,10 +1209,13 @@ public func FfiConverterTypeServiceStatus_lower(_ value: ServiceStatus) -> RustB
 
 
 
+/**
+ * The engines to sync. Only `Some` exists; this remains an enum to avoid
+ * breaking callers, and may become a plain list of engine names.
+ */
 
 public enum SyncEngineSelection: Equatable, Hashable {
     
-    case all
     case some(engines: [String]
     )
 
@@ -1230,9 +1239,7 @@ public struct FfiConverterTypeSyncEngineSelection: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .all
-        
-        case 2: return .some(engines: try FfiConverterSequenceString.read(from: &buf)
+        case 1: return .some(engines: try FfiConverterSequenceString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -1243,12 +1250,8 @@ public struct FfiConverterTypeSyncEngineSelection: FfiConverterRustBuffer {
         switch value {
         
         
-        case .all:
-            writeInt(&buf, Int32(1))
-        
-        
         case let .some(engines):
-            writeInt(&buf, Int32(2))
+            writeInt(&buf, Int32(1))
             FfiConverterSequenceString.write(engines, into: &buf)
             
         }
