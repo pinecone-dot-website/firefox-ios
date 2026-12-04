@@ -39,6 +39,8 @@ final class TabEngine {
     let contextMenuPresenter = GeckoContextMenuPresenter()
     var onPrompt: (@MainActor (EnginePrompt) async -> EnginePromptResponse)?
     let promptPresenter = GeckoPromptPresenter()
+    /// A `GeckoFindInPagePresenter` (iOS 16+), made on first use.
+    private var findPresenter: AnyObject?
 
     init(session: EngineSession, view: EngineView) {
         self.session = session
@@ -65,6 +67,7 @@ final class TabEngine {
 
     func close() {
         promptPresenter.dismissAll()
+        updateFindInPage(isVisible: false, searchText: nil)
         session.close()
         view.removeFromSuperview()
     }
@@ -168,6 +171,23 @@ extension TabEngine: EngineSessionPromptDelegate {
 
     func onPromptDismiss(id: String) {
         promptPresenter.dismiss(id: id)
+    }
+}
+
+extension TabEngine {
+    /// Shows or hides the system find bar for this tab. Returns false when find in page isn't
+    /// available (before iOS 16, or an engine without find).
+    @discardableResult
+    func updateFindInPage(isVisible: Bool, searchText: String?) -> Bool {
+        guard #available(iOS 16.0, *), let finder = session as? EngineSessionFindInPage else { return false }
+        if isVisible {
+            let presenter = findPresenter as? GeckoFindInPagePresenter ?? GeckoFindInPagePresenter()
+            findPresenter = presenter
+            presenter.show(in: view, finder: finder, searchText: searchText)
+        } else {
+            (findPresenter as? GeckoFindInPagePresenter)?.hide()
+        }
+        return true
     }
 }
 #endif

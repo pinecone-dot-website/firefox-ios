@@ -288,3 +288,18 @@ extension GeckoEngineSession: PromptDelegate {
                                   items: choice.items?.map(engineChoice))
     }
 }
+
+extension GeckoEngineSession: EngineSessionFindInPage {
+    func find(_ text: String, backwards: Bool) async -> EngineFindResult {
+        guard let result = try? await geckoSession.findInPage(text, backwards: backwards) else {
+            return .notFound
+        }
+        // Gecko highlights only once a search exists.
+        geckoSession.setFindHighlightAll(true)
+        return EngineFindResult(found: result.found, current: result.current, total: result.total)
+    }
+
+    func clearFindMatches() {
+        geckoSession.clearFindMatches()
+    }
+}

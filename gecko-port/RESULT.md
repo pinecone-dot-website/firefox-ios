@@ -649,3 +649,40 @@ follow `Prompt:Update` if the page changes the options while it's open. It uses 
 Fennec's theme.
 
 Builds: Fennec on WebKit 70 s, Fennec in Gecko mode, SampleBrowserGecko, GeckoTestBrowser.
+
+### Find in page (2026-12-03)
+
+**Result:** Find in Page (main menu) opens the system find bar on a Gecko tab, the same
+`UIFindInteraction` bar the WebKit build gets from `WKWebView.findInteraction`. Matches are found
+case-insensitively, all are highlighted (the current one green, the rest magenta, Gecko's colors),
+the bar shows "n of m", and Next/Previous move through them. SimDriver's `FindProofTest` on
+`gecko-port/proof/find.html` ("gecko" three times, in three cases): "1 of 3", then Next, "2 of 3"
+on the second match (`daily-find-first.png`, `daily-find-next.png`). Long-press menus, dialogs and
+dropdowns rerun: pass. Not yet tried on the phone.
+
+Gecko patches on `ios-gecko-engine`:
+- `eb1cd8a4629f` GeckoView iOS: `EventDispatcher.query` is now `@MainActor`. It was a plain `async`
+  function, so awaiting it from a non-main-actor context dispatched to Gecko from a
+  cooperative-pool thread: the first find crashed in `AutoJSAPI::Init`. (`getUserAgent()` had the
+  same latent bug; nothing called it.)
+- `4d8a9b14cc44` GeckoView iOS: `GeckoSession.findInPage`, `clearFindMatches`, `setFindHighlightAll`,
+  over the `GeckoView:FindInPage`/`ClearMatches`/`DisplayMatches` messages that `GeckoViewContent`
+  already handles, as Android's `SessionFinder` does.
+
+App side: `EngineSessionFindInPage` (new, `WebEngine/Gecko/`), implemented by
+`GeckoEngineSession`. `GeckoFindInPagePresenter` and `GeckoFindSession` (a `UIFindSession`
+subclass) in `Client/Gecko/GeckoFindInPage.swift`; the interaction sits on its own first-responder
+anchor view, since Gecko's view decides first responder for its keyboard. Upstream edit: three
+lines in `BrowserViewController+FindInPage.swift` hand Gecko tabs to `TabEngine.updateFindInPage`.
+
+Two things that looked like bugs and weren't Gecko's:
+- The count read "0" at first. The find bar calls `performSearch` on every keystroke; Gecko's match
+  counter drops the count of a search a newer one overtakes, leaving `{current: 0, total: 0}` with
+  `found: true`. Searching 200 ms after typing stops fixes it.
+- Highlight-all only works once a search exists, so it's requested after each find.
+
+Not checked: Cmd-F from a hardware keyboard didn't open the bar in the simulator test (the menu
+path did); untested whether the WebKit build behaves the same there. Find runs on iOS 16+ only; the
+iOS 15 `FindInPageBar` path still uses WebKit user scripts.
+
+Builds: Fennec on WebKit 52 s, Fennec in Gecko mode, SampleBrowserGecko, GeckoTestBrowser.
