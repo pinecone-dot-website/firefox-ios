@@ -42,6 +42,9 @@ struct BrowserViewControllerState: ScreenState {
         case googleLensCamera
         case vpnFailureAlert
         case vpnDataLimitAlert(dataLimitBytes: Int64)
+        case vpnLocationUnavailableAlert
+        case vpnConnectionFailedAlert
+        case vpnLaunchReconnectFailedAlert
     }
 
     let windowUUID: WindowUUID
@@ -152,6 +155,12 @@ struct BrowserViewControllerState: ScreenState {
             return state.resetTransientState().copy(displayView: .vpnFailureAlert)
         case .showDataLimitAlert(let dataLimitBytes):
             return state.resetTransientState().copy(displayView: .vpnDataLimitAlert(dataLimitBytes: dataLimitBytes))
+        case .showLocationUnavailableAlert:
+            return state.resetTransientState().copy(displayView: .vpnLocationUnavailableAlert)
+        case .showConnectionFailedAlert:
+            return state.resetTransientState().copy(displayView: .vpnConnectionFailedAlert)
+        case .showLaunchReconnectFailedAlert:
+            return state.resetTransientState().copy(displayView: .vpnLaunchReconnectFailedAlert)
         }
     }
 
@@ -199,6 +208,7 @@ struct BrowserViewControllerState: ScreenState {
             NavigationBrowserActionType.tapOnHomepageSearchBar,
             NavigationBrowserActionType.tapOnShortcutsShowAllButton,
             NavigationBrowserActionType.tapOnQuickAnswersButton,
+            NavigationBrowserActionType.longPressOnHomepageLogo,
             NavigationBrowserActionType.tapOnPrivacyNoticeLink,
             NavigationBrowserActionType.tapOnShowCertificatesFromErrorPage,
             NavigationBrowserActionType.tapOnNativeErrorPageLearnMore,
@@ -271,13 +281,13 @@ struct BrowserViewControllerState: ScreenState {
     ) -> BrowserViewControllerState {
         switch action.actionType {
         case ToolbarMiddlewareActionType.didTapButton:
-            let shouldShowSearchBar = store.state.componentState(
+            let isShowingCenterSearchBar = store.state.componentState(
                 HomepageState.self,
                 for: .homepage,
                 window: action.windowUUID
-            )?.searchBarState.shouldShowSearchBar ?? false
+            )?.searchBarState.isShowingCenterSearchBar ?? false
 
-            guard shouldShowSearchBar, action.buttonType == .search else {
+            guard isShowingCenterSearchBar, action.buttonType == .search else {
                 return passthroughState(from: state, action: action)
             }
 
@@ -696,6 +706,8 @@ struct BrowserViewControllerState: ScreenState {
 
     static func defaultState(from state: BrowserViewControllerState) -> BrowserViewControllerState {
         let microsurveyState = MicrosurveyPromptState.defaultState(from: state.microsurveyState)
+        let autoTranslatePromptState = AutoTranslatePromptState.defaultState(from: state.autoTranslatePromptState)
+
         return BrowserViewControllerState(
             windowUUID: state.windowUUID,
             searchScreenState: state.searchScreenState,
@@ -710,7 +722,7 @@ struct BrowserViewControllerState: ScreenState {
             buttonTapped: nil,
             frameContext: nil,
             microsurveyState: microsurveyState,
-            autoTranslatePromptState: AutoTranslatePromptState.defaultState(from: state.autoTranslatePromptState),
+            autoTranslatePromptState: autoTranslatePromptState,
             navigationDestination: nil
         )
     }

@@ -514,3 +514,17 @@ the Rust components' headers changed under a cached precompiled module ("has bee
 the module file", then missing `uniffi_merino_*wrexhamclient*` symbols). After deleting
 `SwiftExplicitPrecompiledModules` in each DerivedData: Fennec on WebKit 95 s, Fennec in Gecko mode
 107 s. Built only, not run.
+
+### Upstream sync (2026-12-03)
+
+Branch `sync/upstream-2026-12-03` starts from `main` (`72dc33afe`) and merges Mozilla's
+`upstream/main` at `986cdafdb`: 201 commits, 1,413 files. No conflicts. Eight files were changed on
+both sides (`Tab.swift`, `TabWebView.swift`, `BrowserViewController.swift`, `AppDelegate.swift`,
+`TabTrayViewController.swift`, `Fennec.xcconfig`, SampleBrowser's `AddressToolbarContainerModel.swift`,
+the pbxproj) and all merged automatically. The Gecko include is still the last line of
+`Fennec.xcconfig`. Upstream's new `Tab.isSecure` reads `hasOnlySecureContent`, which `TabWebView`
+already overrides in Gecko mode, so it gets Gecko's answer. The `WebEngine` protocols didn't change.
+
+Both Fennecs first failed on a missing `ProxyLeakGuardAllFramesAtDocumentStart.js`, a new user script
+that webpack generates. After `npm ci && npm run build`, on the iPhone 18 Pro simulator: SampleBrowser
+on WebKit 41 s, Fennec on WebKit 94 s, Fennec in Gecko mode 100 s. Built only, not run.
