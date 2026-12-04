@@ -258,6 +258,7 @@ extension GeckoEngineSession: PromptDelegate {
         case .alert: kind = .alert
         case .button: kind = .confirm
         case .text: kind = .textInput
+        case let .choice(multiple): kind = .choice(multiple: multiple)
         }
         return EnginePrompt(id: prompt.id,
                             kind: kind,
@@ -265,7 +266,8 @@ extension GeckoEngineSession: PromptDelegate {
                             defaultText: prompt.defaultText,
                             checkMessage: prompt.checkMessage,
                             acceptTitle: prompt.positiveButtonTitle,
-                            declineTitle: prompt.negativeButtonTitle)
+                            declineTitle: prompt.negativeButtonTitle,
+                            choices: prompt.choices.map(GeckoEngineSession.engineChoice))
     }
 
     static func promptResponse(_ response: EnginePromptResponse) -> PromptResponse {
@@ -273,6 +275,16 @@ extension GeckoEngineSession: PromptDelegate {
         case .dismiss: return .dismiss
         case let .accept(text, checkValue): return .accept(text: text, checkValue: checkValue)
         case let .decline(checkValue): return .decline(checkValue: checkValue)
+        case let .choose(ids): return .choose(ids)
         }
+    }
+
+    static func engineChoice(_ choice: PromptChoice) -> EnginePromptChoice {
+        return EnginePromptChoice(id: choice.id,
+                                  label: choice.label,
+                                  disabled: choice.disabled,
+                                  selected: choice.selected,
+                                  isSeparator: choice.isSeparator,
+                                  items: choice.items?.map(engineChoice))
     }
 }

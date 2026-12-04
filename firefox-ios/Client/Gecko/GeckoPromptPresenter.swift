@@ -7,15 +7,16 @@ import Shared
 import UIKit
 import WebEngine
 
-/// Shows a Gecko tab's page dialogs as alerts, like the WebKit build's `BrowserPrompts`, and
-/// answers each exactly once: from a button, from the engine dismissing it, or from `dismissAll`.
+/// Shows a Gecko tab's page dialogs as alerts, like the WebKit build's `BrowserPrompts`, and a
+/// `<select>`'s options as a picker sheet. Answers each exactly once: from the user, from the engine
+/// dismissing it, or from `dismissAll`.
 @MainActor
 final class GeckoPromptPresenter {
     private final class Pending {
-        let controller: UIAlertController
+        let controller: UIViewController
         private var continuation: CheckedContinuation<EnginePromptResponse, Never>?
 
-        init(controller: UIAlertController, continuation: CheckedContinuation<EnginePromptResponse, Never>) {
+        init(controller: UIViewController, continuation: CheckedContinuation<EnginePromptResponse, Never>) {
             self.controller = controller
             self.continuation = continuation
         }
@@ -34,8 +35,14 @@ final class GeckoPromptPresenter {
                  title: String?,
                  from presenter: UIViewController) async -> EnginePromptResponse {
         let key = prompt.id.isEmpty ? UUID().uuidString : prompt.id
-        let controller = GeckoPromptPresenter.alertController(for: prompt, title: title) { [weak self] response in
+        let answer: @MainActor (EnginePromptResponse) -> Void = { [weak self] response in
             self?.finish(key, response)
+        }
+        let controller: UIViewController
+        if case .choice = prompt.kind {
+            controller = GeckoChoicePickerViewController(prompt: prompt, answer: answer).embeddedInSheet()
+        } else {
+            controller = GeckoPromptPresenter.alertController(for: prompt, title: title, answer: answer)
         }
         return await withCheckedContinuation { continuation in
             pending[key] = Pending(controller: controller, continuation: continuation)
@@ -86,6 +93,8 @@ final class GeckoPromptPresenter {
             controller.addAction(UIAlertAction(title: declineTitle, style: .cancel) { _ in
                 answer(.decline())
             })
+        case .choice:
+            break
         }
 
         // Gecko offers this after repeated dialogs; picking it stops the page opening more.

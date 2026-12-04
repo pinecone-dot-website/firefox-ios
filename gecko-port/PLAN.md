@@ -1,7 +1,7 @@
 # Firefox iOS on Gecko: Plan
 
 **Branch:** `gecko-engine` (forks: `pinecone-dot-website/firefox-ios` as remote `pinecone`, and the older `eaglstun/firefox-ios` as `origin`; upstream: `mozilla-mobile/firefox-ios`)
-**Status:** M0–M4 done. Fennec on Gecko runs on Eric's iPhone (single-process, no JIT, optimized build); Eric judged its speed good enough (2026-11-12). Past M4: Eric picked the daily-use gaps (2026-12-03): long-press menus, JS popups, find in page, downloads, in that order, on branch `gecko/daily-use`. Debugger-assisted JIT (`JIT-DEBUGGER.md`) is researched and parked by Eric; don't start it without him.
+**Status:** M0–M4 done. Fennec on Gecko runs on Eric's iPhone (single-process, no JIT, optimized build); Eric judged its speed good enough (2026-11-12). Past M4: Eric picked the daily-use gaps (2026-12-03): long-press menus, JS popups, dropdowns (added by Eric after JS popups), find in page, downloads, in that order, on branch `gecko/daily-use`. Debugger-assisted JIT (`JIT-DEBUGGER.md`) is researched and parked by Eric; don't start it without him.
 **Evidence log:** `RESULT.md` in this folder. Every milestone ends with proof there.
 
 ## The goal

@@ -601,8 +601,8 @@ page from creating additional dialogs" option, offered when dialogs come within 
 shows as an extra red button and does block further dialogs.
 
 Not done: dialogs from background tabs are dismissed (the WebKit build queues them); the title is
-the tab's origin, not the calling frame's. `<select>` dropdowns, HTTP auth, and date, color and
-file pickers use the same prompt channel and are dismissed for now; untested.
+the tab's origin, not the calling frame's. HTTP auth and date, color and file pickers use the same prompt channel
+and are dismissed for now; untested. (`<select>`: next entry.)
 
 **Found on the way: the simulator app ran a stale Gecko.** `FennecGecko/build/Fennec/.../Client.app`
 held a top-level `Frameworks/XUL` from 2026-11-06 11:37 (before the vsync patch), left by some
@@ -616,3 +616,36 @@ be related.
 Builds: Fennec on WebKit 48 s, Fennec in Gecko mode, SampleBrowserGecko 13 s (after `xcodegen
 generate`, which picks up the new GeckoView file), GeckoTestBrowser 13 s. Long-press menus rerun on
 the corrected build: pass.
+
+### Dropdowns (2026-12-03)
+
+Eric moved `<select>` ahead of find in page: forms use it everywhere, and it rides on the JS-popup
+prompt channel.
+
+**Result:** tapping a `<select>` opens a sheet listing its options: optgroups as titled sections,
+a checkmark on the chosen option, disabled options greyed and untappable. A single select answers
+on the first tap; a multiple select toggles options and answers on Done or when the sheet is swiped
+away (like Safari, which applies them as you go). The page sees the new value and a `change`
+event. SimDriver's `SelectProofTest` on `gecko-port/proof/select.html`: picked Orange (page:
+`fruit=Orange`), then added Wed to the multiple select (page: `days=Mon,Wed`)
+(`daily-select-single.png`, `daily-select-multiple.png`). Dialogs and long-press menus rerun: pass.
+Not yet tried on the phone.
+
+Gecko patches on `ios-gecko-engine`:
+- `c63f69a457b2` GeckoView iOS: `PromptDelegate` carries `choice` prompts (`mode` single or
+  multiple; `choices` with ids, labels, disabled, selected, separators, and `items` for optgroups)
+  and answers with `{choices: [ids]}`.
+- `73b2fcce9aa9` `forms.css`: Android sets `pointer-events: none` on `option`/`optgroup` so a tap in a
+  listbox (`multiple` or `size` > 1) lands on the `<select>` and opens the prompt; iOS now matches.
+  Without it the tap hit an `<option>` and nothing opened. Packaged, not compiled: `mach build` (not
+  `binaries`) and `AddGecko.sh`'s `rsync -L` pick it up.
+
+App side: `EnginePrompt.Kind.choice(multiple:)`, `EnginePromptChoice` and
+`EnginePromptResponse.choose` in WebEngine; `GeckoChoicePickerViewController` (a table in a
+medium/large sheet), shown by `GeckoPromptPresenter` for choice prompts.
+
+Not done: the picker isn't anchored to the field (Gecko doesn't send its position) and doesn't
+follow `Prompt:Update` if the page changes the options while it's open. It uses system colors, not
+Fennec's theme.
+
+Builds: Fennec on WebKit 70 s, Fennec in Gecko mode, SampleBrowserGecko, GeckoTestBrowser.

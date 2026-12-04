@@ -4,12 +4,14 @@
 
 import Foundation
 
-/// A page dialog: `alert()`, `confirm()` or `prompt()`.
+/// A page dialog: `alert()`, `confirm()`, `prompt()`, or a `<select>`'s options.
 public struct EnginePrompt: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case alert
         case confirm
         case textInput
+        /// A `<select>`: pick one, or several when `multiple`.
+        case choice(multiple: Bool)
     }
 
     /// Identifies the dialog in `onPromptDismiss`.
@@ -23,6 +25,8 @@ public struct EnginePrompt: Equatable, Sendable {
     /// Custom labels for OK and Cancel, when the page or engine provides them.
     public let acceptTitle: String?
     public let declineTitle: String?
+    /// The options, for `.choice`.
+    public let choices: [EnginePromptChoice]
 
     public init(id: String,
                 kind: Kind,
@@ -30,7 +34,8 @@ public struct EnginePrompt: Equatable, Sendable {
                 defaultText: String? = nil,
                 checkMessage: String? = nil,
                 acceptTitle: String? = nil,
-                declineTitle: String? = nil) {
+                declineTitle: String? = nil,
+                choices: [EnginePromptChoice] = []) {
         self.id = id
         self.kind = kind
         self.message = message
@@ -38,6 +43,32 @@ public struct EnginePrompt: Equatable, Sendable {
         self.checkMessage = checkMessage
         self.acceptTitle = acceptTitle
         self.declineTitle = declineTitle
+        self.choices = choices
+    }
+}
+
+/// One `<option>`, an `<optgroup>` (with `items`), or a separator.
+public struct EnginePromptChoice: Equatable, Sendable {
+    public let id: String
+    public let label: String
+    public let disabled: Bool
+    public let selected: Bool
+    public let isSeparator: Bool
+    /// The group's options, when this is an `<optgroup>`.
+    public let items: [EnginePromptChoice]?
+
+    public init(id: String,
+                label: String,
+                disabled: Bool = false,
+                selected: Bool = false,
+                isSeparator: Bool = false,
+                items: [EnginePromptChoice]? = nil) {
+        self.id = id
+        self.label = label
+        self.disabled = disabled
+        self.selected = selected
+        self.isSeparator = isSeparator
+        self.items = items
     }
 }
 
@@ -48,6 +79,8 @@ public enum EnginePromptResponse: Equatable, Sendable {
     case accept(text: String? = nil, checkValue: Bool = false)
     /// Cancel.
     case decline(checkValue: Bool = false)
+    /// The ids of the chosen options, for `.choice`.
+    case choose([String])
 }
 
 /// Optional extra for an `EngineSessionDelegate`: a page opened a dialog. Engines whose views
