@@ -527,4 +527,9 @@ already overrides in Gecko mode, so it gets Gecko's answer. The `WebEngine` prot
 
 Both Fennecs first failed on a missing `ProxyLeakGuardAllFramesAtDocumentStart.js`, a new user script
 that webpack generates. After `npm ci && npm run build`, on the iPhone 18 Pro simulator: SampleBrowser
-on WebKit 41 s, Fennec on WebKit 94 s, Fennec in Gecko mode 100 s. Built only, not run.
+on WebKit 41 s, Fennec on WebKit 94 s, Fennec in Gecko mode 100 s. 
+After the merge into `main` (PR #3, merge commit `6dccc0aff`), SimDriver's `EngineProofTest` passed on
+the Gecko build (50 s): Wikipedia rendered with the secure shield in the address bar, which confirms
+the new `isSecure` reads Gecko's answer; the engine page showed GECKO,
+`CSS.supports("-moz-appearance", "none")` true and a `Gecko/162.0 Firefox/162.0` user agent; the
+link and Back worked. Screenshots checked, not kept.
