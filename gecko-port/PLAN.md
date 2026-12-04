@@ -149,17 +149,17 @@ Practical facts learned along the way. Keep this current; details and history li
     `group.com.rackandpinecone.FennecGecko`. Fennec needs the group: without it onboarding
     gets stuck and tabs don't save. If the profile is missing, build `FennecGecko/DeviceProfile/`
     once with `-allowProvisioningUpdates DEVELOPMENT_TEAM=EKNXJ2NR3G
-DEVICE_BUNDLE_ID=com.rackandpinecone.FennecGecko`. Xcode's CLI won't create app groups
+    DEVICE_BUNDLE_ID=com.rackandpinecone.FennecGecko`. Xcode's CLI won't create app groups
     itself; this one was made and linked to the App ID in the developer portal.
   - Xcode 27's iPhone SDK stubs list only `arm64e`/`arm64e.x1`, which Gecko's lld can't read, so
     the device mozconfig uses Apple's ld (`--enable-linker=ld64`, with a configure fix on the
     Gecko branch).
   - Phone screenshots: `xcrun devicectl device capture screenshot --device <udid>
---destination <png>`. Console: `devicectl device process launch --console`.
+    --destination <png>`. Console: `devicectl device process launch --console`.
   - devicectl installs, launches and screenshots over the network once the phone is paired; no
     cable needed.
   - Gecko logging on the phone: `devicectl device process launch --console --environment-variables
-'{"MOZ_LOG":"Focus:4,timestamp"}' <bundle id>`. The phone must be unlocked to launch.
+    '{"MOZ_LOG":"Focus:4,timestamp"}' <bundle id>`. The phone must be unlocked to launch.
 
 ## Rules for the agent
 
