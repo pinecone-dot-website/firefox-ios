@@ -1,7 +1,7 @@
 # Firefox iOS on Gecko: Plan
 
 **Branch:** `gecko-engine` (forks: `pinecone-dot-website/firefox-ios` as remote `pinecone`, and the older `eaglstun/firefox-ios` as `origin`; upstream: `mozilla-mobile/firefox-ios`)
-**Status:** M0–M4 done. Fennec on Gecko runs on Eric's iPhone (single-process, no JIT, optimized build); Eric judged its speed good enough (2026-11-12). Past M4 is open and waits for Eric to pick. Debugger-assisted JIT (`JIT-DEBUGGER.md`) is researched and parked by Eric; don't start it without him.
+**Status:** M0–M4 done. Fennec on Gecko runs on Eric's iPhone (single-process, no JIT, optimized build); Eric judged its speed good enough (2026-11-12). Past M4: Eric picked the daily-use gaps (2026-12-03): long-press menus, JS popups, find in page, downloads, in that order, on branch `gecko/daily-use`. Debugger-assisted JIT (`JIT-DEBUGGER.md`) is researched and parked by Eric; don't start it without him.
 **Evidence log:** `RESULT.md` in this folder. Every milestone ends with proof there.
 
 ## The goal
@@ -21,7 +21,7 @@ The new part is putting it inside the real Firefox iOS app.
 
 | Path               | What                                                                 | Rules                                                                                                                                                                              |
 | ------------------ | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `firefox-ios/`     | **This repo.** The fork. All app-side work happens here.             | Work on `gecko-engine`. Commit freely. Push only when asked.                                                                                                                       |
+| `firefox-ios/`     | **This repo.** The fork. All app-side work happens here.             | Branch from `main` (the fork's integration branch since PR #1; `gecko-engine` is historical). Commit freely. Push only when asked.                                                                                                                       |
 | `mozilla-firefox/` | Gecko source (`github.com/mozilla-firefox/firefox`), blobless clone. | Read and build. If Gecko itself needs patching, do it on a local branch `ios-gecko-engine` and log every patch in `RESULT.md`. Fork: `pinecone-dot-website/firefox`, remote `pinecone`, branch `ios-gecko-engine`. |
 | `reynard-browser/` | `minh-ton/reynard-browser`, a working Gecko-on-iOS browser.          | **Reference only. GPL-3.0. Never copy code from it.** See Licensing.                                                                                                               |
 
