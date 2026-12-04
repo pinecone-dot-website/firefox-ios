@@ -35,6 +35,8 @@ final class TabEngine {
 
     var onEvent: ((TabEngineEvent) -> Void)?
     var onOpenNewTab: ((URL) -> Void)?
+    var onShowContextMenu: ((EngineContextMenuElement) -> Void)?
+    let contextMenuPresenter = GeckoContextMenuPresenter()
 
     init(session: EngineSession, view: EngineView) {
         self.session = session
@@ -146,6 +148,12 @@ extension TabEngine: @preconcurrency EngineSessionDelegate {
 extension TabEngine: EngineSessionNewTabDelegate {
     func onRequestOpenNewTab(url: URL) {
         onOpenNewTab?(url)
+    }
+}
+
+extension TabEngine: EngineSessionContextMenuDelegate {
+    func onContextMenu(element: EngineContextMenuElement) {
+        onShowContextMenu?(element)
     }
 }
 #endif

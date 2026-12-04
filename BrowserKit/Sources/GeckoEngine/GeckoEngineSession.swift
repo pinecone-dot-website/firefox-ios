@@ -29,6 +29,7 @@ final class GeckoEngineSession: NSObject, EngineSession {
     /// so earlier loads wait here.
     private var isWindowReady = false
     private var pendingLoad: String?
+    private var lastContextMenu: (element: EngineContextMenuElement, date: Date)?
 
     /// Schemes Gecko loads itself. Anything else goes to `UIApplication.open`.
     static let webSchemes: Set<String> = ["http", "https", "about", "data", "blob", "file"]
@@ -200,7 +201,31 @@ extension GeckoEngineSession: ContentDelegate {
 
     func onProductUrl(session: GeckoSession) {}
 
-    func onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: ContextElement) {}
+    func onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: ContextElement) {
+        guard let menuDelegate = delegate as? EngineSessionContextMenuDelegate,
+              let contextElement = GeckoEngineSession.contextMenuElement(
+                  element, screenPoint: CGPoint(x: screenX, y: screenY)
+              )
+        else { return }
+        // Gecko reports one long press more than once.
+        let now = Date()
+        if let last = lastContextMenu, last.element == contextElement, now.timeIntervalSince(last.date) < 1 {
+            return
+        }
+        lastContextMenu = (contextElement, now)
+        menuDelegate.onContextMenu(element: contextElement)
+    }
+
+    /// Nil when the press wasn't on a link or an image.
+    static func contextMenuElement(_ element: ContextElement, screenPoint: CGPoint) -> EngineContextMenuElement? {
+        let linkURL = element.linkUri.flatMap(URL.init(string:))
+        let imageURL = element.type == .image ? element.srcUri.flatMap(URL.init(string:)) : nil
+        guard linkURL != nil || imageURL != nil else { return nil }
+        let title = [element.title, element.altText, element.textContent]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+        return EngineContextMenuElement(linkURL: linkURL, imageURL: imageURL, title: title, screenPoint: screenPoint)
+    }
 
     func onCrash(session: GeckoSession) {}
 

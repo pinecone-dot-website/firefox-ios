@@ -533,3 +533,40 @@ the Gecko build (50 s): Wikipedia rendered with the secure shield in the address
 the new `isSecure` reads Gecko's answer; the engine page showed GECKO,
 `CSS.supports("-moz-appearance", "none")` true and a `Gecko/162.0 Firefox/162.0` user agent; the
 link and Back worked. Screenshots checked, not kept.
+
+## Daily-use gaps (Eric's pick, 2026-12-03)
+
+Long-press menus, JS popups, find in page and downloads, in that order, on branch `gecko/daily-use`.
+
+### Long-press menus (2026-12-03)
+
+**Result:** long-pressing a link or an image in Fennec on Gecko opens Fennec's own long-press menu
+(the WebKit build's `createActions`): open in new tab or private tab, bookmark, download, copy,
+share, and for images Google Lens, save, copy. Proven in the simulator by SimDriver's
+`ContextMenuProofTest` on `gecko-port/proof/longpress.html`: link menu, image menu, then "Open in
+New Tab" shows the "New Tab Opened" toast and the tab count goes to 2
+(`daily-longpress-link.png`, `daily-longpress-image.png`). Not yet tried on the phone.
+
+How it works:
+- Gecko detects the long press itself: touches go through APZ, whose long-tap fires a DOM
+  `contextmenu`, and GeckoView's `ContentDelegateChild` sends `GeckoView:ContextMenu`. The UIKit
+  widget's own tap recognizer never fires in Fennec; a long-press recognizer added there (tried
+  first) never fired either and was dropped.
+- Gecko patch `7999ab93d817` on `ios-gecko-engine`: the iOS `ContentDelegate` read the link under
+  `linkUri`, but the shared JS sends `uri` (Android reads `uri`), so links always arrived as nil.
+- `GeckoEngineSession` turns the event into an `EngineContextMenuElement` and hands it to an
+  optional `EngineSessionContextMenuDelegate` (new, in `WebEngine/Gecko/`). Gecko sends each long
+  press twice; repeats of the same element within a second are dropped.
+- `TabEngine` passes it to BVC, which builds the menu with `createActions` and shows it at the
+  press through `GeckoContextMenuPresenter`. UIKit only opens context menus from its own gesture,
+  so the presenter calls `UIContextMenuInteraction`'s private `_presentMenuAtLocation:` (fine for a
+  build that never ships; it falls back to the public edit menu if the selector disappears). A
+  clear 1-point preview keeps UIKit from lifting the whole page.
+
+Not done: link previews (the WebKit build clones a `WKWebView`, which would load through WebKit),
+context-menu telemetry. An image without a link gets the image menu with the image's URL as the
+link, so "Bookmark Link" and "Download Link" act on the image. "Download Link" opens Fennec's
+download sheet, but downloads go through WebKit until the downloads step.
+
+Builds: Fennec on WebKit 88 s, SampleBrowserGecko 32 s, Fennec in Gecko mode, all on the iPhone 18
+Pro simulator.

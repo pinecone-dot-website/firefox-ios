@@ -5,6 +5,8 @@
 #if GECKO_ENGINE
 import Foundation
 import Shared
+import UIKit
+import WebEngine
 
 extension BrowserViewController {
     func observeEngine(of tab: Tab) {
@@ -16,6 +18,31 @@ extension BrowserViewController {
             guard let self, let tab else { return }
             self.addTab(rURL: url, isPrivate: false, currentTab: tab)
         }
+        tab.engine?.onShowContextMenu = { [weak self, weak tab] element in
+            guard let self, let tab else { return }
+            self.presentEngineContextMenu(element, tab: tab)
+        }
+    }
+
+    /// Fennec's WebKit long-press menu (`createActions`), shown where Gecko saw the press.
+    func presentEngineContextMenu(_ element: EngineContextMenuElement, tab: Tab) {
+        guard tab === tabManager.selectedTab,
+              let engine = tab.engine,
+              let webView = tab.webView,
+              let url = element.linkURL ?? element.imageURL,
+              let screen = engine.view.window?.windowScene?.screen
+        else { return }
+
+        let actions = createActions(isPrivate: tab.isPrivate,
+                                    url: url,
+                                    addTab: addTab,
+                                    title: element.title,
+                                    image: element.imageURL,
+                                    currentTab: tab,
+                                    webView: webView)
+        let menu = UIMenu(title: url.normalizedHostWithLRI ?? url.absoluteString, children: actions)
+        let point = engine.view.convert(element.screenPoint, from: screen.coordinateSpace)
+        engine.contextMenuPresenter.present(menu, at: point, in: engine.view)
     }
 
     /// The parts of `webView(_:didCommit:)` that don't depend on WebKit scripts. Gecko reports a

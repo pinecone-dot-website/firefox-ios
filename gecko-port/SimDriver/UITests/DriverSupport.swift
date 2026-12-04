@@ -30,9 +30,14 @@ extension XCUIApplication {
 
     /// Taps a point given as fractions of the app's frame, e.g. `"0.5,0.6"`.
     func tap(normalized spec: String) {
+        coordinate(normalized: spec).tap()
+    }
+
+    /// A point given as fractions of the app's frame, e.g. `"0.5,0.6"`.
+    func coordinate(normalized spec: String) -> XCUICoordinate {
         let parts = spec.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-        guard parts.count == 2 else { return XCTFail("bad coordinate \(spec)") }
-        coordinate(withNormalizedOffset: CGVector(dx: parts[0], dy: parts[1])).tap()
+        XCTAssertEqual(parts.count, 2, "bad coordinate \(spec)")
+        return coordinate(withNormalizedOffset: CGVector(dx: parts.first ?? 0.5, dy: parts.last ?? 0.5))
     }
 }
 
