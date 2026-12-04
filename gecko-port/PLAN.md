@@ -19,11 +19,11 @@ The new part is putting it inside the real Firefox iOS app.
 
 ## The workspace (all siblings in `~/Documents/dev/`)
 
-| Path               | What                                                                 | Rules                                                                                                                                                                              |
-| ------------------ | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `firefox-ios/`     | **This repo.** The fork. All app-side work happens here.             | Branch from `main` (the fork's integration branch since PR #1; `gecko-engine` is historical). Commit freely. Push only when asked.                                                                                                                       |
+| Path               | What                                                                 | Rules                                                                                                                                                                                                              |
+| ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `firefox-ios/`     | **This repo.** The fork. All app-side work happens here.             | Branch from `main` (the fork's integration branch since PR #1; `gecko-engine` is historical). Commit freely. Push only when asked.                                                                                 |
 | `mozilla-firefox/` | Gecko source (`github.com/mozilla-firefox/firefox`), blobless clone. | Read and build. If Gecko itself needs patching, do it on a local branch `ios-gecko-engine` and log every patch in `RESULT.md`. Fork: `pinecone-dot-website/firefox`, remote `pinecone`, branch `ios-gecko-engine`. |
-| `reynard-browser/` | `minh-ton/reynard-browser`, a working Gecko-on-iOS browser.          | **Reference only. GPL-3.0. Never copy code from it.** See Licensing.                                                                                                               |
+| `reynard-browser/` | `minh-ton/reynard-browser`, a working Gecko-on-iOS browser.          | **Reference only. GPL-3.0. Never copy code from it.** See Licensing.                                                                                                                                               |
 
 ## The seam
 
@@ -58,7 +58,7 @@ an entry in `RESULT.md`. Simulator first, device last.
 
 | #   | Milestone                                                                                                                                                                                                                                                                                                                                                                                                                                 | Proof                                                                                                                                                                                                                                           |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M0  | **Baseline.** Build `SampleBrowser` and `Fennec` unmodified in the iOS Simulator. Record the exact Xcode, simulator, and command lines. Done on Xcode 27.2 (27.0 couldn't build Fennec). Don't upgrade Xcode yourself.                                                                                                                                                                        | Both apps load a page. Screenshots.                                                                                                                                                                                                             |
+| M0  | **Baseline.** Build `SampleBrowser` and `Fennec` unmodified in the iOS Simulator. Record the exact Xcode, simulator, and command lines. Done on Xcode 27.2 (27.0 couldn't build Fennec). Don't upgrade Xcode yourself.                                                                                                                                                                                                                    | Both apps load a page. Screenshots.                                                                                                                                                                                                             |
 | M1  | **Gecko on its own.** Build libxul for the iOS Simulator from `mozilla-firefox/` and run GeckoTestBrowser. No Firefox iOS code involved. Record the mozconfig, build time, and objdir size.                                                                                                                                                                                                                                               | GeckoTestBrowser renders a live page in the simulator. Screenshot.                                                                                                                                                                              |
 | M2  | **`GeckoEngine` in SampleBrowser.** Add `GeckoEngine`, `GeckoEngineSession`, and `GeckoEngineView` conforming to the `WebEngine` protocols, backed by the Gecko build from M1. Switch it in at `EngineProvider.swift` behind a compile-time flag, so the WKEngine path still builds. Keep the Gecko implementation in its own folder or target, next to `WKWebview/`, not mixed into it.                                                  | SampleBrowser loads Wikipedia, follows a link, goes back. Prove it's Gecko, not WebKit, with a page that reports `navigator.userAgent` and something only Gecko answers, such as `CSS.supports("-moz-appearance", "none")`. Screenshot of both. |
 | M3  | **Design checkpoint, then the real app.** _Before writing code_, write `gecko-port/M3-DESIGN.md`: every place Client depends on WebKit types, grouped by feature (navigation, tabs, find, reader mode, user scripts, content blocking, downloads, auth...). Propose the smallest slice that gets Fennec browsing on Gecko and what gets stubbed. **Stop and get Eric's go-ahead on it.** Then build it behind the same compile-time flag. | Fennec browses on Gecko: URL bar, tabs, back/forward. Same proof page as M2.                                                                                                                                                                    |
@@ -114,6 +114,11 @@ Practical facts learned along the way. Keep this current; details and history li
   `Client/Configuration/Fennec.xcconfig`; a normal Fennec build ignores it. Glue lives in the
   synced `firefox-ios/Client/Gecko/` folder (add files there, no pbxproj edits). Gecko builds
   use their own DerivedData (`FennecGecko/build/Fennec`), so the WebKit build isn't disturbed.
+  `build.sh` deletes any `Client.app/Frameworks/XUL`: a copy there loads before GeckoView's own
+  through `@rpath`. To check which Gecko a run used, compare `xcrun dwarfdump --uuid` of the
+  objdir's `dist/bin/XUL` with the XUL path and UUID in a crash report.
+  After adding a GeckoView Swift file, run `xcodegen generate` for SampleBrowserGecko and add the
+  file to GeckoTestBrowser's project by hand.
 - **Driving Fennec:** SimDriver's `EngineProofTest` (back button `TabToolbar.backButton`, link at
   `0.5,0.4975`) and `TabsProofTest`. Fennec skips session restore under `FIREFOX_TEST` unless
   `FIREFOX_ENABLE_SESSION_RESTORE` is passed, and even then relaunch restore didn't show in the
@@ -144,17 +149,17 @@ Practical facts learned along the way. Keep this current; details and history li
     `group.com.rackandpinecone.FennecGecko`. Fennec needs the group: without it onboarding
     gets stuck and tabs don't save. If the profile is missing, build `FennecGecko/DeviceProfile/`
     once with `-allowProvisioningUpdates DEVELOPMENT_TEAM=EKNXJ2NR3G
-    DEVICE_BUNDLE_ID=com.rackandpinecone.FennecGecko`. Xcode's CLI won't create app groups
+DEVICE_BUNDLE_ID=com.rackandpinecone.FennecGecko`. Xcode's CLI won't create app groups
     itself; this one was made and linked to the App ID in the developer portal.
   - Xcode 27's iPhone SDK stubs list only `arm64e`/`arm64e.x1`, which Gecko's lld can't read, so
     the device mozconfig uses Apple's ld (`--enable-linker=ld64`, with a configure fix on the
     Gecko branch).
   - Phone screenshots: `xcrun devicectl device capture screenshot --device <udid>
-    --destination <png>`. Console: `devicectl device process launch --console`.
+--destination <png>`. Console: `devicectl device process launch --console`.
   - devicectl installs, launches and screenshots over the network once the phone is paired; no
     cable needed.
   - Gecko logging on the phone: `devicectl device process launch --console --environment-variables
-    '{"MOZ_LOG":"Focus:4,timestamp"}' <bundle id>`. The phone must be unlocked to launch.
+'{"MOZ_LOG":"Focus:4,timestamp"}' <bundle id>`. The phone must be unlocked to launch.
 
 ## Rules for the agent
 

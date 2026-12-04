@@ -31,6 +31,8 @@ PRODUCTS=build/Build/Products/Debug-iphonesimulator
 APP=build/Fennec/Build/Products/Debug-iphonesimulator/Client.app
 
 rsync -a --delete "$PRODUCTS/GeckoView.framework" "$APP/Frameworks/"
+# Gecko lives only in GeckoView.framework. A stray XUL here would load first through @rpath.
+rm -f "$APP/Frameworks/XUL"
 mkdir -p "$APP/Extensions"
 for ext in WebContent Networking Rendering; do
     rsync -a --delete "$PRODUCTS/$ext.appex" "$APP/Extensions/"

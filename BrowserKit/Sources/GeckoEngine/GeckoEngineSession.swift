@@ -29,7 +29,6 @@ final class GeckoEngineSession: NSObject, EngineSession {
     /// so earlier loads wait here.
     private var isWindowReady = false
     private var pendingLoad: String?
-    private var lastContextMenu: (element: EngineContextMenuElement, date: Date)?
 
     /// Schemes Gecko loads itself. Anything else goes to `UIApplication.open`.
     static let webSchemes: Set<String> = ["http", "https", "about", "data", "blob", "file"]
@@ -47,6 +46,7 @@ final class GeckoEngineSession: NSObject, EngineSession {
         geckoSession.contentDelegate = self
         geckoSession.navigationDelegate = self
         geckoSession.progressDelegate = self
+        geckoSession.promptDelegate = self
         geckoSession.open()
     }
 
@@ -100,6 +100,7 @@ final class GeckoEngineSession: NSObject, EngineSession {
         geckoSession.contentDelegate = nil
         geckoSession.navigationDelegate = nil
         geckoSession.progressDelegate = nil
+        geckoSession.promptDelegate = nil
         geckoSession.close()
     }
 
@@ -207,12 +208,6 @@ extension GeckoEngineSession: ContentDelegate {
                   element, screenPoint: CGPoint(x: screenX, y: screenY)
               )
         else { return }
-        // Gecko reports one long press more than once.
-        let now = Date()
-        if let last = lastContextMenu, last.element == contextElement, now.timeIntervalSince(last.date) < 1 {
-            return
-        }
-        lastContextMenu = (contextElement, now)
         menuDelegate.onContextMenu(element: contextElement)
     }
 
@@ -244,4 +239,40 @@ extension GeckoEngineSession: ContentDelegate {
     }
 
     func onShowDynamicToolbar(session: GeckoSession) {}
+}
+
+extension GeckoEngineSession: PromptDelegate {
+    func onPrompt(session: GeckoSession, prompt: PromptRequest) async -> PromptResponse {
+        guard let promptDelegate = delegate as? EngineSessionPromptDelegate else { return .dismiss }
+        let response = await promptDelegate.onPrompt(GeckoEngineSession.enginePrompt(prompt))
+        return GeckoEngineSession.promptResponse(response)
+    }
+
+    func onPromptDismiss(session: GeckoSession, promptId: String) {
+        (delegate as? EngineSessionPromptDelegate)?.onPromptDismiss(id: promptId)
+    }
+
+    static func enginePrompt(_ prompt: PromptRequest) -> EnginePrompt {
+        let kind: EnginePrompt.Kind
+        switch prompt.kind {
+        case .alert: kind = .alert
+        case .button: kind = .confirm
+        case .text: kind = .textInput
+        }
+        return EnginePrompt(id: prompt.id,
+                            kind: kind,
+                            message: prompt.message,
+                            defaultText: prompt.defaultText,
+                            checkMessage: prompt.checkMessage,
+                            acceptTitle: prompt.positiveButtonTitle,
+                            declineTitle: prompt.negativeButtonTitle)
+    }
+
+    static func promptResponse(_ response: EnginePromptResponse) -> PromptResponse {
+        switch response {
+        case .dismiss: return .dismiss
+        case let .accept(text, checkValue): return .accept(text: text, checkValue: checkValue)
+        case let .decline(checkValue): return .decline(checkValue: checkValue)
+        }
+    }
 }

@@ -549,14 +549,14 @@ New Tab" shows the "New Tab Opened" toast and the tab count goes to 2
 
 How it works:
 - Gecko detects the long press itself: touches go through APZ, whose long-tap fires a DOM
-  `contextmenu`, and GeckoView's `ContentDelegateChild` sends `GeckoView:ContextMenu`. The UIKit
-  widget's own tap recognizer never fires in Fennec; a long-press recognizer added there (tried
-  first) never fired either and was dropped.
+  `contextmenu`, and GeckoView's `ContentDelegateChild` sends `GeckoView:ContextMenu`. A
+  long-press recognizer in the UIKit widget, tried first, isn't needed and was dropped. (Rechecked
+  after the stale-XUL fix below; the first runs were on an old Gecko.)
 - Gecko patch `7999ab93d817` on `ios-gecko-engine`: the iOS `ContentDelegate` read the link under
   `linkUri`, but the shared JS sends `uri` (Android reads `uri`), so links always arrived as nil.
 - `GeckoEngineSession` turns the event into an `EngineContextMenuElement` and hands it to an
-  optional `EngineSessionContextMenuDelegate` (new, in `WebEngine/Gecko/`). Gecko sends each long
-  press twice; repeats of the same element within a second are dropped.
+  optional `EngineSessionContextMenuDelegate` (new, in `WebEngine/Gecko/`). Each long press
+  used to arrive twice; the cause was in GeckoView and is fixed there (see JS popups).
 - `TabEngine` passes it to BVC, which builds the menu with `createActions` and shows it at the
   press through `GeckoContextMenuPresenter`. UIKit only opens context menus from its own gesture,
   so the presenter calls `UIContextMenuInteraction`'s private `_presentMenuAtLocation:` (fine for a
@@ -570,3 +570,49 @@ download sheet, but downloads go through WebKit until the downloads step.
 
 Builds: Fennec on WebKit 88 s, SampleBrowserGecko 32 s, Fennec in Gecko mode, all on the iPhone 18
 Pro simulator.
+
+### JS popups (2026-12-03)
+
+**Result:** `alert()`, `confirm()` and `prompt()` show as alerts titled with the page origin, like
+the WebKit build, and the page gets the answer. SimDriver's `DialogsProofTest` on
+`gecko-port/proof/dialogs.html`: alert shown and closed, confirm answered Cancel (page: `confirm
+returned false`), prompt showed its default "Gecko", "Eric" typed, OK (page: `prompt returned
+"Eric"`) (`daily-dialogs-confirm.png`, `daily-dialogs-prompt.png`). Not yet tried on the phone.
+
+Before: no dialog appeared, and `confirm()` crashed the app.
+
+Gecko patches on `ios-gecko-engine`:
+- `40a59cb736b6` UIKit `EventDispatcher`: a JS array holding `null` (a confirm's `btnTitle`) was
+  appended to a `CFMutableArray` as NULL, an Objective-C exception that aborts the app. Objects
+  already boxed `null` as `kCFNull`; arrays now do too.
+- `2c48a552daff` GeckoView iOS: `GeckoSession.init` registers every session handler as a listener,
+  and setting a delegate registered it again, so every content, navigation and progress event
+  reached its delegate twice (the doubled long-press menus).
+- `230292b17726` GeckoView iOS: `PromptDelegate` (new `PromptDelegate.swift`, also added to
+  GeckoTestBrowser's project). It answers `GeckoView:Prompt` for alert, button (confirm) and text
+  kinds, and passes on `GeckoView:Prompt:Dismiss`. Gecko's prompter waits for every request, so
+  without a delegate, and for kinds not handled yet (choice, auth, color, date, file), it answers
+  "dismissed" instead of leaving the page waiting.
+
+App side: `EngineSessionPromptDelegate` (new, `WebEngine/Gecko/`); `GeckoEngineSession` maps
+GeckoView's prompts to it; `TabEngine` hands them to BVC, and `GeckoPromptPresenter` shows each one
+and answers it exactly once (button, Gecko's dismiss, or the tab closing). Gecko's "Prevent this
+page from creating additional dialogs" option, offered when dialogs come within 3 s of each other,
+shows as an extra red button and does block further dialogs.
+
+Not done: dialogs from background tabs are dismissed (the WebKit build queues them); the title is
+the tab's origin, not the calling frame's. `<select>` dropdowns, HTTP auth, and date, color and
+file pickers use the same prompt channel and are dismissed for now; untested.
+
+**Found on the way: the simulator app ran a stale Gecko.** `FennecGecko/build/Fennec/.../Client.app`
+held a top-level `Frameworks/XUL` from 2026-11-06 11:37 (before the vsync patch), left by some
+earlier experiment. `@rpath` finds it before `GeckoView.framework/Frameworks/XUL`, so every
+simulator run since then used that Gecko's C++, while GeckoView's Swift was current. The phone
+builds don't have the copy, so the M4 results stand. `build.sh` now deletes it. Earlier simulator
+results that depended on Gecko C++ changes made after 2026-11-06 11:37 weren't really tested there;
+the open "simulator multi-process mode no longer loads pages" note dates from the same day and may
+be related.
+
+Builds: Fennec on WebKit 48 s, Fennec in Gecko mode, SampleBrowserGecko 13 s (after `xcodegen
+generate`, which picks up the new GeckoView file), GeckoTestBrowser 13 s. Long-press menus rerun on
+the corrected build: pass.

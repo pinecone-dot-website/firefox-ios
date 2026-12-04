@@ -22,6 +22,29 @@ extension BrowserViewController {
             guard let self, let tab else { return }
             self.presentEngineContextMenu(element, tab: tab)
         }
+        tab.engine?.onPrompt = { [weak self, weak tab] prompt in
+            guard let self, let tab else { return .dismiss }
+            return await self.presentEnginePrompt(prompt, tab: tab)
+        }
+    }
+
+    /// A page dialog for `tab`. Dialogs from background tabs are dismissed; the WebKit build queues them.
+    func presentEnginePrompt(_ prompt: EnginePrompt, tab: Tab) async -> EnginePromptResponse {
+        guard tab === tabManager.selectedTab, let engine = tab.engine else { return .dismiss }
+        var presenter: UIViewController = self
+        while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
+            presenter = presented
+        }
+        return await engine.promptPresenter.present(prompt,
+                                                    title: Self.enginePromptTitle(for: tab.url),
+                                                    from: presenter)
+    }
+
+    /// The page origin, as the WebKit build titles its dialogs.
+    static func enginePromptTitle(for url: URL?) -> String? {
+        guard let url, let scheme = url.scheme, let host = url.host else { return nil }
+        guard let port = url.port else { return "\(scheme)://\(host)" }
+        return "\(scheme)://\(host):\(port)"
     }
 
     /// Fennec's WebKit long-press menu (`createActions`), shown where Gecko saw the press.

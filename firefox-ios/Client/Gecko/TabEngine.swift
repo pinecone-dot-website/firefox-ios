@@ -37,6 +37,8 @@ final class TabEngine {
     var onOpenNewTab: ((URL) -> Void)?
     var onShowContextMenu: ((EngineContextMenuElement) -> Void)?
     let contextMenuPresenter = GeckoContextMenuPresenter()
+    var onPrompt: (@MainActor (EnginePrompt) async -> EnginePromptResponse)?
+    let promptPresenter = GeckoPromptPresenter()
 
     init(session: EngineSession, view: EngineView) {
         self.session = session
@@ -62,6 +64,7 @@ final class TabEngine {
     }
 
     func close() {
+        promptPresenter.dismissAll()
         session.close()
         view.removeFromSuperview()
     }
@@ -154,6 +157,17 @@ extension TabEngine: EngineSessionNewTabDelegate {
 extension TabEngine: EngineSessionContextMenuDelegate {
     func onContextMenu(element: EngineContextMenuElement) {
         onShowContextMenu?(element)
+    }
+}
+
+extension TabEngine: EngineSessionPromptDelegate {
+    func onPrompt(_ prompt: EnginePrompt) async -> EnginePromptResponse {
+        guard let onPrompt else { return .dismiss }
+        return await onPrompt(prompt)
+    }
+
+    func onPromptDismiss(id: String) {
+        promptPresenter.dismiss(id: id)
     }
 }
 #endif
