@@ -349,8 +349,11 @@ final class EngineSavedDownload: Download {
             delegate?.download(self, didCompleteWithError: CocoaError(.userCancelled))
         case let .failed(message):
             isComplete = true
-            let error = NSError(domain: "EngineSavedDownload", code: 1,
-                                userInfo: [NSLocalizedDescriptionKey: message ?? ""])
+            let error = NSError(
+                domain: "EngineSavedDownload",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: message ?? ""]
+            )
             delegate?.download(self, didCompleteWithError: error)
         }
     }

@@ -40,10 +40,11 @@ final class DialogsProofTest: XCTestCase {
         sleep(6)
         try shot("1-page.png")
 
-        let steps: [(kind: String, answer: String, text: String?)] = [
-            ("alert", "OK", nil),
-            ("confirm", "Cancel", nil),
-            ("prompt", "OK", env["DIALOG_TEXT"] ?? "Eric"),
+        struct Step { let kind: String; let answer: String; let text: String? }
+        let steps = [
+            Step(kind: "alert", answer: "OK", text: nil),
+            Step(kind: "confirm", answer: "Cancel", text: nil),
+            Step(kind: "prompt", answer: "OK", text: env["DIALOG_TEXT"] ?? "Eric"),
         ]
         for (index, step) in steps.enumerated() {
             let number = index + 2
