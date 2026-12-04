@@ -1,7 +1,7 @@
 # Firefox iOS on Gecko: Plan
 
 **Branch:** `gecko-engine` (forks: `pinecone-dot-website/firefox-ios` as remote `pinecone`, and the older `eaglstun/firefox-ios` as `origin`; upstream: `mozilla-mobile/firefox-ios`)
-**Status:** M0–M4 done. Fennec on Gecko runs on Eric's iPhone (single-process, no JIT, optimized build); Eric judged its speed good enough (2026-11-12). Past M4: Eric picked the daily-use gaps (2026-12-03): long-press menus, JS popups, dropdowns (added by Eric after JS popups), find in page, downloads, in that order, on branch `gecko/daily-use`. Debugger-assisted JIT (`JIT-DEBUGGER.md`) is researched and parked by Eric; don't start it without him.
+**Status:** M0–M4 done. Fennec on Gecko runs on Eric's iPhone (single-process, no JIT, optimized build); Eric judged its speed good enough (2026-11-12). Past M4: Eric picked the daily-use gaps (2026-12-03): long-press menus, JS popups, dropdowns (added by Eric after JS popups), find in page, downloads. All five done in the simulator (2026-12-04) on branch `gecko/daily-use`; not yet tried on the phone. Debugger-assisted JIT (`JIT-DEBUGGER.md`) is researched and parked by Eric; don't start it without him.
 **Evidence log:** `RESULT.md` in this folder. Every milestone ends with proof there.
 
 ## The goal
@@ -119,6 +119,11 @@ Practical facts learned along the way. Keep this current; details and history li
   objdir's `dist/bin/XUL` with the XUL path and UUID in a crash report.
   After adding a GeckoView Swift file, run `xcodegen generate` for SampleBrowserGecko and add the
   file to GeckoTestBrowser's project by hand.
+- **Proof runs and stale apps:** a SimDriver test that ends with UI still open can leave Fennec running,
+  and the next test's `app.launch()` may then drive that old instance. Run
+  `xcrun simctl terminate <udid> org.mozilla.ios.Fennec` before each test.
+- **Downloads:** Gecko saves them itself into `Documents/Downloads` (the bridge sets
+  `DOWNLOADS_DIRECTORY`), the folder Fennec's Downloads panel lists.
 - **Driving Fennec:** SimDriver's `EngineProofTest` (back button `TabToolbar.backButton`, link at
   `0.5,0.4975`) and `TabsProofTest`. Fennec skips session restore under `FIREFOX_TEST` unless
   `FIREFOX_ENABLE_SESSION_RESTORE` is passed, and even then relaunch restore didn't show in the

@@ -308,3 +308,51 @@ class MockDownload: Download {
         downloadCanceled = true
     }
 }
+
+#if GECKO_ENGINE
+import WebEngine
+
+/// A download the engine saves to disk itself (Gecko). It only reports the engine's progress to
+/// the download queue, so Fennec's toasts work as for the WebKit build's downloads.
+final class EngineSavedDownload: Download {
+    let engineID: Int
+    private let onCancel: (Int) -> Void
+
+    init(originWindow: WindowUUID, download: EngineDownload, onCancel: @escaping (Int) -> Void) {
+        engineID = download.id
+        self.onCancel = onCancel
+        super.init(originWindow: originWindow)
+        filename = download.fileURL.lastPathComponent
+        mimeType = download.mimeType ?? MIMEType.OctetStream
+        totalBytesExpected = download.totalBytes
+    }
+
+    override func cancel() {
+        onCancel(engineID)
+    }
+
+    @MainActor
+    func update(_ download: EngineDownload) {
+        let delta = download.bytesDownloaded - bytesDownloaded
+        if delta > 0 {
+            bytesDownloaded = download.bytesDownloaded
+            delegate?.download(self, didDownloadBytes: delta)
+        }
+        switch download.state {
+        case .downloading:
+            break
+        case .finished:
+            isComplete = true
+            delegate?.download(self, didFinishDownloadingTo: download.fileURL)
+        case .canceled:
+            isComplete = true
+            delegate?.download(self, didCompleteWithError: CocoaError(.userCancelled))
+        case let .failed(message):
+            isComplete = true
+            let error = NSError(domain: "EngineSavedDownload", code: 1,
+                                userInfo: [NSLocalizedDescriptionKey: message ?? ""])
+            delegate?.download(self, didCompleteWithError: error)
+        }
+    }
+}
+#endif

@@ -686,3 +686,56 @@ path did); untested whether the WebKit build behaves the same there. Find runs o
 iOS 15 `FindInPageBar` path still uses WebKit user scripts.
 
 Builds: Fennec on WebKit 52 s, Fennec in Gecko mode, SampleBrowserGecko, GeckoTestBrowser.
+
+### Downloads (2026-12-04)
+
+**Result:** links that download (a non-displayable type, or `<a download>`) save in Fennec on
+Gecko. Gecko's own download manager writes the file into `Documents/Downloads`, the folder Fennec's
+Downloads panel lists; Fennec shows its usual progress toast, then "✓ <file>" with a Downloads
+button. SimDriver's `DownloadsProofTest` on `gecko-port/proof/downloads.html`: a 300 KB binary
+(`download.bin`, bytes identical to the server's) and a page saved through `download="saved-page.html"`
+both show the completed toast and are listed in the panel with their sizes
+(`daily-downloads-toast.png`, `daily-downloads-panel.png`). Long-press menus, dialogs, dropdowns and
+find rerun: pass. Not yet tried on the phone.
+
+Before: every download failed silently with `NS_ERROR_FACTORY_NOT_REGISTERED`; the page just stopped
+loading.
+
+Why this way: Android's GeckoView swaps in its own external helper app service and hands responses
+to the app over JNI. On iOS, Gecko's generic service plus its download manager already save to disk,
+keep the page's cookies and session, and handle POST and `blob:` downloads, which re-downloading
+from the app wouldn't.
+
+Gecko patches on `ios-gecko-engine`:
+- `e831a2b61b90` `docshell/build/components.conf` left `nsExternalHelperAppService`'s
+  `external-helper-app-service` contract out on `uikit` as well as Android ("Android has its own"),
+  so iOS had none. `DownloadIntegration` now reads `DOWNLOADS_DIRECTORY` on iOS as on Android, and
+  `mobile/ios/app/mobile.js` sets `browser.download.useDownloadDir` (Android sets it too), so Gecko
+  never tries desktop's XUL "save as" dialog.
+- `6bfae2d369e1` UIKit `nsOSHelperAppService::GetMIMEInfoFromOS` was a stub returning nothing, which
+  `DoContent` reports as `NS_ERROR_OUT_OF_MEMORY`. It now returns an `nsMIMEInfoUIKit`, using `UTType`
+  for the type and extension (`UniformTypeIdentifiers` added to libxul's frameworks).
+- `16dd0507cd57` GeckoView iOS: new `GeckoViewDownloads.sys.mjs`, started by `GeckoViewStartup` on
+  iOS, watches the download list and sends `GeckoView:DownloadAdded`/`DownloadChanged` (progress at
+  most every 250 ms) on the runtime dispatcher, and takes `GeckoView:DownloadCancel`.
+  `GeckoRuntime.downloadDelegate` and `cancelDownload(id:)` in Swift.
+
+App side: the bridge sets `DOWNLOADS_DIRECTORY` to `Documents/Downloads` before Gecko starts.
+`EngineDownloads`/`EngineDownloadDelegate` (new, `WebEngine/Gecko/`), implemented by `GeckoEngine`.
+`GeckoDownloads` (Client/Gecko) wraps each one in an `EngineSavedDownload`, a `Download` subclass
+appended to `Download.swift` under `#if GECKO_ENGINE` (the base class's setters are `fileprivate`),
+and enqueues it in Fennec's `DownloadQueue`, so the WebKit build's toasts and Cancel apply. Downloads
+go to the window that last showed a Gecko tab (one window on a phone).
+
+Gotchas found on the way:
+- `EventDispatcher.instance.sendRequest(type, data)` takes two arguments here; the one-object form
+  is silently dropped as an invalid event name.
+- Not Gecko: SimDriver tests that end with UI still open could leave Fennec running, and the next
+  test's `app.launch()` then drove the old instance (the find test typed its URL into the previous
+  run's find bar). The proof scripts now `simctl terminate` Fennec first.
+
+Not done or not checked: cancelling (the test downloads finish too fast to cancel); the progress
+toast on a slow download; the long-press menu's "Download Link", which still goes through Fennec's
+WebKit download path; private-tab downloads are saved to the same folder as normal ones.
+
+Builds: Fennec on WebKit 52 s, Fennec in Gecko mode, SampleBrowserGecko, GeckoTestBrowser.

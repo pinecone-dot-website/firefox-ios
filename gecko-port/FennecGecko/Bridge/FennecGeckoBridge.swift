@@ -21,6 +21,12 @@ public func fxiosGeckoRun(
     if !FileManager.default.fileExists(atPath: extensions.path) {
         setenv("MOZ_FORCE_DISABLE_E10S", "1", 1)
     }
+    // Gecko saves downloads here; it's the folder Fennec's Downloads panel lists.
+    if let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+        let downloads = documents.appendingPathComponent("Downloads")
+        try? FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        setenv("DOWNLOADS_DIRECTORY", downloads.path, 1)
+    }
     GeckoEmbedder.setAppDelegateClassName(appDelegateClassName)
     GeckoRuntime.main(argc: argc, argv: argv)
 }

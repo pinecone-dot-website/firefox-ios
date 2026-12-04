@@ -34,12 +34,15 @@ final class FindProofTest: XCTestCase {
         }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         sleep(3)
+        try shot("0-launch.png")
 
         app.typeIntoFirstField(url)
         sleep(6)
         try shot("1-page.png")
 
         app.buttons["TabToolbar.menuButton"].tap()
+        sleep(1)
+        try shot("1b-menu.png")
         let findItem = app.descendants(matching: .any)["MainMenu.FindInPage"].firstMatch
         XCTAssertTrue(findItem.waitForExistence(timeout: 5), "no Find in Page menu item")
         findItem.tap()

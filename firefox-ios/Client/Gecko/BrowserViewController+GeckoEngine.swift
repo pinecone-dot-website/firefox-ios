@@ -10,6 +10,8 @@ import WebEngine
 
 extension BrowserViewController {
     func observeEngine(of tab: Tab) {
+        GeckoDownloads.shared.windowUUID = windowUUID
+        GeckoDownloads.shared.attach(to: GeckoBridge.engine)
         tab.engine?.onEvent = { [weak self, weak tab] event in
             guard let self, let tab else { return }
             self.handleEngineEvent(event, tab: tab)
